@@ -44,3 +44,6 @@ CONF_PRESET: Final[str] = "preset"
 # ── Services ──────────────────────────────────────────────────────────────
 SERVICE_RESET: Final[str] = "reset"
 ATTR_LAST_RESET: Final[str] = "last_reset"
+
+# Repositories whose blueprints, imported by URL, are kept up to date
+BLUEPRINT_SOURCES: Final[tuple[str, ...]] = ("ha-reef-blueprints",)

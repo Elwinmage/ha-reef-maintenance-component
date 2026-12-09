@@ -21,6 +21,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .blueprint_install import async_install as async_install_blueprints
 from .catalog import (
     CATALOG_PLATFORMS,
     CATALOG_SPEC,
@@ -37,6 +38,7 @@ from .catalog_runtime import (
 )
 from .const import (
     ATTR_LAST_RESET,
+    BLUEPRINT_SOURCES,
     CONF_BRAND,
     CONF_EQUIPMENTS,
     CONF_ID,
@@ -72,6 +74,8 @@ SERVICE_RESET_SCHEMA = vol.Schema(
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Register the websocket commands the card adds equipment with."""
     async_setup_equipment_api(hass)
+    # The automation blueprints shipped with the integration
+    await async_install_blueprints(hass, DOMAIN, BLUEPRINT_SOURCES)
     return True
 
 
