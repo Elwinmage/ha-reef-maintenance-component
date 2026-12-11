@@ -89,15 +89,23 @@ class ReefMaintenanceEntity(ReefRoleMixin, Entity):  # type: ignore[misc]
             base_key = self._task.translation_key
         self._attr_translation_key = f"{base_key}{translation_suffix}"
 
-        di = DeviceInfo(
-            identifiers={(DOMAIN, equipment.id)},
-            name=equipment.name,
-            manufacturer=brand.capitalize(),
-            model=equipment.model,
-        )
+        # Built in one go: setting a key afterwards (di["via_device_id"] = ...)
+        # is deprecated since HA 2026.12, where DeviceInfo is a dataclass
         if via_device_id is not None:
-            di["via_device_id"] = via_device_id
-        self._attr_device_info = di
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, equipment.id)},
+                name=equipment.name,
+                manufacturer=brand.capitalize(),
+                model=equipment.model,
+                via_device_id=via_device_id,
+            )
+        else:
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, equipment.id)},
+                name=equipment.name,
+                manufacturer=brand.capitalize(),
+                model=equipment.model,
+            )
         self._unsub: Callable[[], None] | None = None
 
     # ---- lifecycle -------------------------------------------------------
