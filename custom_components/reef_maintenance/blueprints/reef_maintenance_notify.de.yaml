@@ -2,8 +2,12 @@
 # Edit the strings in that script and run it again.
 blueprint:
   name: Riff-Wartungsüberwachung (de) — v1.4.0
-  description: >
-    Benachrichtigt Sie über **überfällige Wartungen** in allen Integrationen des ReefTech-Ökosystems und über **nicht mehr erreichbare Geräte**.\n\nDie Wartungserkennung braucht keine Konfiguration: sie findet die Aufgaben über das `reef_role`-Attribut, also sind ha-reefbeat-component, ha-aquamedic-component und ha-reef-maintenance-component abgedeckt, ebenso jede künftige Integration mit demselben Vertrag.\n\nDie Erreichbarkeit stützt sich auf die unten gewählte Geräteliste. Home Assistant blendet die Attribute einer nicht verfügbaren Entität aus, diese Prüfung kann Geräte daher nicht selbst finden.
+  description: |-
+    Erhalten Sie Benachrichtigungen, wenn Wartungsaufgaben am Aquarium fällig oder überfällig sind oder überwachte Geräte nicht mehr erreichbar sind.
+
+    Wartungsaufgaben werden in kompatiblen ReefTech-Integrationen automatisch erkannt. Eine manuelle Auswahl der Aufgaben ist nicht erforderlich.
+
+    Wählen Sie unten Ihre Benachrichtigungseinstellungen, den Erinnerungszeitplan und die zu überwachenden Geräte.
   domain: automation
   source_url: https://github.com/Elwinmage/ha-reef-blueprints
   input:
@@ -31,31 +35,48 @@ blueprint:
         notify_channel:
           name: Android-Kanal (optional)
           description: >
-            In `data.channel` übergebener Kanalname, um diese Benachrichtigungen zu gruppieren und ihnen eigenen Ton oder eigene Priorität zu geben. Leer lassen für den Standardkanal. iOS ignoriert dieses Feld.
+            Gruppieren Sie Android-Benachrichtigungen in einem benannten Kanal, um Ton und Priorität am Gerät anzupassen. Leer lassen für den Standardkanal. Diese Einstellung hat keinen Einfluss auf iOS.
           default: "Reef"
           selector:
             text:
+        email_entity:
+          name: E-Mail-Empfänger
+          description: >
+            Wählen Sie einen oder mehrere SMTP-Empfänger für formatierte E-Mails aus. Erfordert Home Assistant 2026.8 oder neuer. Leer lassen, um diese E-Mails zu deaktivieren. Ein Empfänger, der auch oben gewählt ist, direkt oder über eine Gruppe, erhält die formatierte E-Mail anstelle der einfachen Nachricht, nie beides.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: notify
+                  integration: smtp
 
     maintenance_section:
-      name: Überfällige Wartung
+      name: Wartungserinnerungen
       icon: mdi:wrench-clock
       input:
         notify_maintenance:
-          name: Aktivieren
+          name: Wartungserinnerungen aktivieren
           description: >
-            Überwacht jede Schaltfläche mit einer `reef_role`, die mit `maint_` beginnt, und meldet, wenn ihr `days_left` null erreicht oder negativ wird.
+            Benachrichtigt Sie automatisch, wenn Wartungsaufgaben fällig oder überfällig sind.
           default: true
           selector: {boolean: {}}
-        maintenance_respect_switch:
-          name: Die Benachrichtigungsschalter je Aufgabe beachten
+        notify_email:
+          name: E-Mail-Benachrichtigungen senden
           description: >
-            Wenn aktiviert, wird eine Aufgabe, deren Schalter «(Benachrichtigungen)» aus ist, auch bei Überfälligkeit übersprungen. Aktiviert lassen, außer Sie wollen die Meldung unabhängig von den Schaltern.
+            Zu jeder geplanten Erinnerung eine E-Mail mit allen fälligen oder überfälligen Wartungsaufgaben senden.
+          default: false
+          selector: {boolean: {}}
+        maintenance_respect_switch:
+          name: Benachrichtigungseinstellungen einzelner Aufgaben beachten
+          description: >
+            Wartungsaufgaben überspringen, deren individuelle Benachrichtigungen deaktiviert sind.
           default: true
           selector: {boolean: {}}
         reminder_hours:
           name: Erinnerungsintervall (Stunden)
           description: >
-            Wie oft eine Wartungsmeldung erneut gesendet wird, solange die Aufgabe überfällig bleibt. 1 für stündlich, 24 für einmal am Tag. Meldungen nicht erreichbarer Geräte werden nur einmal gesendet.
+            Legt fest, wie oft Wartungserinnerungen wiederholt werden. Wählen Sie 24 Stunden für eine tägliche Erinnerung.
           default: 4
           selector:
             number:
@@ -63,19 +84,41 @@ blueprint:
               max: 24
               unit_of_measurement: "h"
               mode: slider
+        start_time:
+          name: Tägliche Startzeit
+          description: >
+            Uhrzeit der ersten Wartungserinnerung des Tages. Davor wird keine Erinnerung gesendet; die weiteren folgen im Erinnerungsintervall bis Mitternacht. Die Prüfung erfolgt alle fünf Minuten. Bei einer Startzeit von 6:02 Uhr wird die Erinnerung um 6:05 Uhr gesendet.
+          default: "00:00:00"
+          selector:
+            time:
+        email_base_url:
+          name: URL des Wartungsdashboards (optional)
+          description: >
+            Geben Sie die vollständige URL Ihres Aquarium-Wartungsdashboards ein, um einen direkten Link in die E-Mail aufzunehmen. Verwenden Sie eine vom E-Mail-Gerät erreichbare Adresse. Leer lassen für keinen Link.
+          default: ""
+          selector:
+            text:
 
     unreachable_section:
       name: Nicht erreichbare Geräte
       icon: mdi:lan-disconnect
       input:
         notify_unavailable:
-          name: Aktivieren
+          name: Benachrichtigungen bei Geräteausfällen aktivieren
+          description: >
+            Überwacht Geräte und sendet Benachrichtigungen über die ausgewählten Kanäle.
           default: true
+          selector: {boolean: {}}
+        notify_unreachable_email:
+          name: E-Mail-Benachrichtigungen senden
+          description: >
+            Eine E-Mail an die ausgewählten Empfänger senden, wenn überwachte Geräte nicht mehr erreichbar sind. Bestehende Ausfälle können nach einem Neustart von Home Assistant erneut gemeldet werden.
+          default: false
           selector: {boolean: {}}
         watched_devices:
           name: Zu überwachende Geräte
           description: >
-            Ein Gerät gilt als nicht erreichbar, wenn alle seine Entitäten nicht verfügbar sind. Die Liste ist ausdrücklich, weil eine nicht verfügbare Entität das `reef_role`-Attribut nicht mehr zeigt, über das sie sonst gefunden würde. Leer lassen, um die Prüfung zu deaktivieren.
+            Ein Gerät gilt als nicht erreichbar, wenn alle seine Entitäten nicht verfügbar sind. Wählen Sie die zu überwachenden Geräte. Leer lassen, um die Überwachung zu deaktivieren.
           default: []
           selector:
             device:
@@ -110,6 +153,11 @@ variables:
   reminder_hours: !input reminder_hours
   notify_unavailable: !input notify_unavailable
   watched_devices: !input watched_devices
+  start_time: !input start_time
+  notify_email: !input notify_email
+  notify_unreachable_email: !input notify_unreachable_email
+  email_entity: !input email_entity
+  email_base_url: !input email_base_url
   # The shared contract. Every integration of the ecosystem tags its
   # maintenance buttons with a reef_role starting with this prefix.
   role_maintenance_prefix: "maint_"
@@ -120,13 +168,25 @@ action:
       alerts: >
         {%- set ns = namespace(items=[]) -%}
 
-        {#- Maintenance alerts fire only inside a time window whose width
-            equals the configured reminder_hours.  With reminder_hours=4
-            the window opens at hours 0, 4, 8, 12, 16, 20 for five
-            minutes each -- just enough for the /5 trigger to hit it
-            exactly once. -#}
-        {%- set maint_window = (now().hour % (reminder_hours | int) == 0)
-                               and now().minute < 5 -%}
+        {#- The day of the reminders runs from start_time to midnight:
+            nothing before start_time, then one reminder every
+            reminder_hours, counted again from start_time the next day so
+            an interval that does not divide 24 hours does not drift.
+            The checks run on the five-minute grid, so the start is moved
+            to the next check; for a start in the last minutes of the day
+            that check is midnight. A five-minute window then holds one /5
+            tick on an ordinary day (seconds are ignored). With the default
+            00:00 this is the schedule there was before start_time. -#}
+        {%- set anchor_parts = start_time.split(':') -%}
+        {%- set anchor_minutes = (anchor_parts[0] | int) * 60
+                                 + (anchor_parts[1] | int) -%}
+        {%- set first_check = (((anchor_minutes + 4) // 5) * 5) % 1440 -%}
+        {%- set clock = now() -%}
+        {%- set minutes_of_day = clock.hour * 60 + clock.minute -%}
+        {%- set elapsed_minutes = minutes_of_day - first_check -%}
+        {%- set maint_window = elapsed_minutes >= 0
+                               and (elapsed_minutes
+                                    % ((reminder_hours | int) * 60)) < 5 -%}
 
         {#- 1) Maintenance overdue -- gated by maint_window so the user
             is not buzzed every five minutes.
@@ -152,6 +212,9 @@ action:
                   'type': 'maintenance',
                   'device': dname,
                   'message': ("Wartung heute fällig: " ~ (e.attributes.get('friendly_name') or e.entity_id) if dl == 0 else "Wartung " ~ (-dl) ~ " Tage überfällig: " ~ (e.attributes.get('friendly_name') or e.entity_id)),
+                  'name': e.attributes.get('friendly_name') or e.entity_id,
+                  'entity_id': e.entity_id,
+                  'days_left': dl,
                 }] -%}
               {%- endif -%}
             {%- endif -%}
@@ -171,6 +234,7 @@ action:
             {%- if total > 0 and unav == total -%}
               {%- set ns.items = ns.items + [{
                 'type': 'unreachable',
+                'device_id': d,
                 'device': device_attr(d, 'name_by_user')
                           or device_attr(d, 'name') or d,
                 'message': 'Gerät nicht erreichbar',
@@ -181,103 +245,335 @@ action:
 
         {{ ns.items }}
 
-  - alias: "Notify for each alert"
-    if:
-      - "{{ alerts | length > 0 }}"
-    then:
-      - alias: "Resolve the recipients"
-        variables:
-          notify_plan: >-
-            {%- set ns = namespace(phones=[], typed=[], entities=[], missing=[]) -%}
-
-            {#- Notify entities, groups opened up into their members. A phone is
-                told apart by its integration, and its action is named the way
-                Home Assistant names it: from the device name the app registered
-                (`name`), never from a rename made in the UI (`name_by_user`). -#}
-            {%- set targets = [notify_targets] if notify_targets is string
-                              else notify_targets -%}
-            {%- for e in targets if states[e] is none -%}
-              {%- set ns.missing = ns.missing + [e] -%}
-            {%- endfor -%}
-            {%- for e in expand(targets) | map(attribute='entity_id') | list -%}
-              {%- set entry = config_entry_id(e) -%}
-              {%- set phone = device_attr(e, 'name') -%}
-              {%- if entry and phone
-                    and config_entry_attr(entry, 'domain') == 'mobile_app' -%}
-                {%- set ns.phones = ns.phones
-                      + ['notify.' ~ ('mobile_app_' ~ phone) | slugify] -%}
-              {%- else -%}
-                {%- set ns.entities = ns.entities + [e] -%}
+  - alias: "Resolve the email recipients"
+    variables:
+      # Resolved before the two deliveries run side by side, which share no
+      # variable: the formatted emails go to these entities, and the plain
+      # notifications leave them out.
+      smtp_recipients: >-
+        {%- set ns = namespace(items=[]) -%}
+        {%- set selected = [email_entity] if email_entity is string else email_entity -%}
+        {%- if (notify_email or (notify_unavailable and notify_unreachable_email))
+              and selected is sequence
+              and config_entry_id is defined and config_entry_attr is defined -%}
+          {%- set available = states.notify | map(attribute='entity_id') | list -%}
+          {%- for entity in selected | unique | list -%}
+            {%- if entity in available -%}
+              {%- set entry_id = config_entry_id(entity) -%}
+              {%- if entry_id and config_entry_attr(entry_id, 'domain') == 'smtp' -%}
+                {%- set ns.items = ns.items + [entity] -%}
               {%- endif -%}
-            {%- endfor -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {{ ns.items }}
 
-            {#- Deprecated device picker, still honoured. -#}
-            {%- for d in notify_devices -%}
-              {%- set phone = device_attr(d, 'name') -%}
-              {%- if phone -%}
-                {%- set ns.phones = ns.phones
-                      + ['notify.' ~ ('mobile_app_' ~ phone) | slugify] -%}
-              {%- else -%}
-                {%- set ns.missing = ns.missing + [d] -%}
-              {%- endif -%}
-            {%- endfor -%}
+  - alias: "Deliver notifications independently"
+    parallel:
+      - sequence:
+          - alias: "Notify for each alert"
+            if:
+              - "{{ alerts | length > 0 }}"
+            then:
+              - alias: "Resolve the recipients"
+                variables:
+                  notify_plan: >-
+                    {%- set ns = namespace(phones=[], typed=[], entities=[], missing=[]) -%}
 
-            {#- Notify actions typed by name, with or without `notify.`. -#}
-            {%- for raw in ([notify_actions] if notify_actions is string
-                            else notify_actions) -%}
-              {%- set name = raw | trim -%}
-              {%- if name -%}
-                {%- set ns.typed = ns.typed
-                      + [name if name.startswith('notify.') else 'notify.' ~ name] -%}
-              {%- endif -%}
-            {%- endfor -%}
+                    {#- Notify entities, groups opened up into their members. A phone is
+                        told apart by its integration, and its action is named the way
+                        Home Assistant names it: from the device name the app registered
+                        (`name`), never from a rename made in the UI (`name_by_user`). -#}
+                    {%- set targets = [notify_targets] if notify_targets is string
+                                      else notify_targets -%}
+                    {%- for e in targets if states[e] is none -%}
+                      {%- set ns.missing = ns.missing + [e] -%}
+                    {%- endfor -%}
+                    {%- for e in expand(targets) | map(attribute='entity_id') | list -%}
+                      {%- set entry = config_entry_id(e) -%}
+                      {%- set phone = device_attr(e, 'name') -%}
+                      {%- if entry and phone
+                            and config_entry_attr(entry, 'domain') == 'mobile_app' -%}
+                        {%- set ns.phones = ns.phones
+                              + ['notify.' ~ ('mobile_app_' ~ phone) | slugify] -%}
+                      {%- else -%}
+                        {%- set ns.entities = ns.entities + [e] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
 
-            {{ {'actions': (ns.phones + ns.typed) | unique | list,
-                'entities': ns.entities | unique | list,
-                'missing': ns.missing | unique | list} }}
-      - alias: "Report the recipients that no longer exist"
-        if:
-          - "{{ notify_plan.missing | count > 0 }}"
-        then:
-          - service: persistent_notification.create
-            continue_on_error: true
-            data:
-              notification_id: "reef_recipients_{{ this.entity_id }}"
-              title: "{{ this.attributes.friendly_name }}"
-              message: "Diese Empfänger gibt es in Home Assistant nicht mehr, sie werden nicht mehr benachrichtigt: {{ notify_plan.missing | join(', ') }}. Bearbeiten Sie diese Automatisierung und wählen Sie Ihre Empfänger erneut."
-      - repeat:
-          for_each: "{{ alerts }}"
-          sequence:
-            - variables:
-                title: "Riff — {{ repeat.item.device }}"
-                message: "{{ repeat.item.message }}"
-                # Unique tag per (device, alert type) so a new notification
-                # replaces the previous one instead of stacking.
-                notif_tag: "reef_{{ repeat.item.device }}_{{ repeat.item.type }}"
-                # Decides the alert_once flag when the alert is sent.
-                alert_type: "{{ repeat.item.type }}"
-            - alias: "Notify the notify entities"
-              if:
-                - "{{ notify_plan.entities | count > 0 }}"
-              then:
-                - service: notify.send_message
-                  continue_on_error: true
-                  target:
-                    entity_id: "{{ notify_plan.entities }}"
-                  data:
-                    title: "{{ title }}"
-                    message: "{{ message }}"
-            - alias: "Notify the phones and the notify actions"
-              repeat:
-                for_each: "{{ notify_plan.actions }}"
-                sequence:
-                  - service: "{{ repeat.item }}"
+                    {#- Deprecated device picker, still honoured. -#}
+                    {%- for d in notify_devices -%}
+                      {%- set phone = device_attr(d, 'name') -%}
+                      {%- if phone -%}
+                        {%- set ns.phones = ns.phones
+                              + ['notify.' ~ ('mobile_app_' ~ phone) | slugify] -%}
+                      {%- else -%}
+                        {%- set ns.missing = ns.missing + [d] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+
+                    {#- Notify actions typed by name, with or without `notify.`. -#}
+                    {%- for raw in ([notify_actions] if notify_actions is string
+                                    else notify_actions) -%}
+                      {%- set name = raw | trim -%}
+                      {%- if name -%}
+                        {%- set ns.typed = ns.typed
+                              + [name if name.startswith('notify.') else 'notify.' ~ name] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+
+                    {{ {'actions': (ns.phones + ns.typed) | unique | list,
+                        'entities': ns.entities | unique | list,
+                        'missing': ns.missing | unique | list} }}
+              - alias: "Report the recipients that no longer exist"
+                if:
+                  - "{{ notify_plan.missing | count > 0 }}"
+                then:
+                  - service: persistent_notification.create
                     continue_on_error: true
                     data:
-                      title: "{{ title }}"
-                      message: "{{ message }}"
-                      data: >-
-                        {%- set extra = ({'tag': notif_tag, 'alert_once': true}
-                                 if alert_type == 'unreachable' else {'tag': notif_tag}) -%}
-                        {{ dict(extra, channel=notify_channel)
-                           if notify_channel else extra }}
+                      notification_id: "reef_recipients_{{ this.entity_id }}"
+                      title: "{{ this.attributes.friendly_name }}"
+                      message: "Diese Empfänger gibt es in Home Assistant nicht mehr, sie werden nicht mehr benachrichtigt: {{ notify_plan.missing | join(', ') }}. Bearbeiten Sie diese Automatisierung und wählen Sie Ihre Empfänger erneut."
+              - repeat:
+                  for_each: "{{ alerts }}"
+                  sequence:
+                    - variables:
+                        title: "Riff — {{ repeat.item.device }}"
+                        message: "{{ repeat.item.message }}"
+                        # Unique tag per (device, alert type) so a new notification
+                        # replaces the previous one instead of stacking.
+                        notif_tag: "reef_{{ repeat.item.device }}_{{ repeat.item.type }}"
+                        # Decides the alert_once flag when the alert is sent.
+                        alert_type: "{{ repeat.item.type }}"
+                        # An email recipient that is also a general recipient,
+                        # picked directly or found inside a group, gets the
+                        # formatted email of this kind of alert when that
+                        # email is enabled, not the plain message as well.
+                        plain_entities: >-
+                          {%- set formatted = notify_email
+                                if repeat.item.type == 'maintenance'
+                                else notify_unreachable_email -%}
+                          {{ notify_plan.entities
+                             | reject('in', smtp_recipients if formatted else [])
+                             | list }}
+                    - alias: "Notify the notify entities"
+                      if:
+                        - "{{ plain_entities | count > 0 }}"
+                      then:
+                        - service: notify.send_message
+                          continue_on_error: true
+                          target:
+                            entity_id: "{{ plain_entities }}"
+                          data:
+                            title: "{{ title }}"
+                            message: "{{ message }}"
+                    - alias: "Notify the phones and the notify actions"
+                      repeat:
+                        for_each: "{{ notify_plan.actions }}"
+                        sequence:
+                          - service: "{{ repeat.item }}"
+                            continue_on_error: true
+                            data:
+                              title: "{{ title }}"
+                              message: "{{ message }}"
+                              data: >-
+                                {%- set extra = ({'tag': notif_tag, 'alert_once': true}
+                                         if alert_type == 'unreachable' else {'tag': notif_tag}) -%}
+                                {{ dict(extra, channel=notify_channel)
+                                   if notify_channel else extra }}
+      - sequence:
+          - alias: "Send the formatted emails"
+            if:
+              - "{{ smtp_recipients | length > 0 }}"
+            then:
+              - variables:
+                  maint_tasks: >-
+                    {{ alerts | selectattr('type', 'eq', 'maintenance') | list }}
+              - parallel:
+                  - sequence:
+                      - if:
+                          - "{{ smtp_recipients | length > 0 and notify_email and maint_tasks | length > 0 }}"
+                        then:
+                          - variables:
+                              digest_text: >-
+                                {%- set due_today = maint_tasks | selectattr('days_left', 'eq', 0) | list | count -%}
+                                {%- set overdue = maint_tasks | selectattr('days_left', 'lt', 0) | list | count -%}
+                                {%- set ns = namespace(lines=[]) -%}
+                                {%- for t in maint_tasks -%}
+                                  {%- set status = "Heute fällig" if t.days_left == 0 else "Überfällig (Tage): {days}".replace('{days}', (-t.days_left) | string) -%}
+                                  {%- set ns.lines = ns.lines + ['• ' ~ t.name ~ ' (' ~ t.device ~ ') — ' ~ status] -%}
+                                {%- endfor -%}
+                                {{ "Fällige Wartungsaufgaben" }}
+
+                                {{ (due_today ~ " heute fällig, " ~ overdue ~ " überfällig") }}
+
+                                {{ ns.lines | join('\n') }}
+
+                                {{ "Erledigen Sie jede Aufgabe und drücken Sie anschließend die zugehörige Schaltfläche in Home Assistant, um den Timer zurückzusetzen." }}
+                                {%- set base = email_base_url | trim -%}
+                                {% if base.startswith('https://') or base.startswith('http://') %}
+                                {{ "Wartungsdashboard öffnen" }}: {{ base }}
+                                {% endif %}
+                              digest_html: >-
+                                {%- set due_today = maint_tasks | selectattr('days_left', 'eq', 0) | list | count -%}
+                                {%- set overdue = maint_tasks | selectattr('days_left', 'lt', 0) | list | count -%}
+                                {%- set base = email_base_url | trim -%}
+                                {%- if not (base.startswith('https://') or base.startswith('http://')) -%}
+                                  {%- set base = '' -%}
+                                {%- endif -%}
+                                <div style="margin:0;padding:24px;background-color:#f1f5f9;font-family:Arial,sans-serif;color:#0f172a;color-scheme:light;forced-color-adjust:none;">
+                                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:640px;margin:0 auto;border-collapse:separate;background-color:#ffffff;border:1px solid #fde68a;border-radius:14px;">
+                                <tr>
+                                <td style="padding:24px;border-left:4px solid #d97706;">
+                                <div style="font-size:13px;line-height:20px;color:#b45309;font-weight:bold;text-transform:uppercase;letter-spacing:1px;">{{ "Riffaquariumpflege" }}</div>
+                                <div style="margin-top:12px;font-size:18px;line-height:26px;font-weight:bold;color:#0f172a;">{{ "Fällige Wartungsaufgaben" }}</div>
+                                <div style="margin-top:8px;font-size:32px;line-height:40px;font-weight:bold;color:#0f172a;">{{ maint_tasks | length }}</div>
+                                <div style="margin-top:4px;font-size:15px;line-height:23px;color:#475569;">{{ "Zu erledigende Aufgaben" }}</div>
+                                <div style="margin-top:8px;font-size:15px;line-height:23px;color:#475569;">{{ (due_today ~ " heute fällig, " ~ overdue ~ " überfällig") }}</div>
+                                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+                                <tr>
+                                <td valign="top" style="padding:14px;font-size:12px;line-height:18px;color:#64748b;">{{ "Berichtsdatum" | upper }}<br>
+                                <span style="font-size:15px;line-height:22px;font-weight:bold;color:#0f172a;">{{ now().strftime("%Y-%m-%d") }}</span>
+                                <br>
+                                <span style="font-size:12px;line-height:18px;color:#64748b;">{{ now().strftime("%H:%M") }}</span>
+                                </td>
+                                </tr>
+                                </table>
+                                {%- for t in maint_tasks %}<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;table-layout:fixed;">
+                                <tr>
+                                <td width="100%" valign="top" style="padding:14px;border:1px solid #e2e8f0;border-top:4px solid {% if t.days_left < 0 %}#dc2626{% else %}#d97706{% endif %};border-radius:8px;background-color:#ffffff;">
+                                <div style="font-size:15px;line-height:22px;font-weight:bold;color:#0f172a;">{{ t.name | e }}</div>
+                                <div style="margin-top:4px;font-size:12px;line-height:18px;color:#64748b;">{{ t.device | e }}</div>
+                                <div style="margin-top:8px;font-size:12px;line-height:18px;font-weight:bold;color:{% if t.days_left < 0 %}#dc2626{% else %}#b45309{% endif %};">{% if t.days_left < 0 %}{{ "Überfällig (Tage): {days}".replace('{days}', (-t.days_left) | string) }}{% else %}{{ "Heute fällig" }}{% endif %}</div>
+                                </td></tr>
+                                </table>{% endfor %}
+                                <div style="margin-top:28px;font-size:15px;line-height:22px;font-weight:bold;color:#0f172a;">{{ "Ablauf" }}</div>
+                                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;table-layout:fixed;">
+                                <tr>
+                                <td width="32%" valign="top" style="padding:12px 8px;border-top:4px solid #d97706;background-color:#fffbeb;font-size:12px;line-height:18px;color:#64748b;">
+                                <b style="color:#b45309;">1 &nbsp; {{ "FÄLLIG" }}</b>
+                                <br>{{ "Eine Aufgabe ist fällig oder überfällig" }}</td>
+                                <td width="2%" align="center" style="font-size:16px;color:#94a3b8;">&rarr;</td>
+                                <td width="32%" valign="top" style="padding:12px 8px;border-top:4px solid #2563eb;background-color:#eff6ff;font-size:12px;line-height:18px;color:#64748b;">
+                                <b style="color:#1d4ed8;">2 &nbsp; {{ "ERLEDIGEN" }}</b>
+                                <br>{{ "Führen Sie die Wartung durch" }}</td>
+                                <td width="2%" align="center" style="font-size:16px;color:#94a3b8;">&rarr;</td>
+                                <td width="32%" valign="top" style="padding:12px 8px;border-top:4px solid #15803d;background-color:#f0fdf4;font-size:12px;line-height:18px;color:#64748b;">
+                                <b style="color:#15803d;">3 &nbsp; {{ "ZURÜCKSETZEN" }}</b>
+                                <br>{{ "Drücken Sie die Aufgabenschaltfläche in Home Assistant" }}</td>
+                                </tr>
+                                </table>
+                                <div style="margin-top:22px;font-size:15px;line-height:22px;color:#475569;">{{ "Erledigen Sie jede Aufgabe und drücken Sie anschließend die zugehörige Schaltfläche in Home Assistant, um den Timer zurückzusetzen." }}</div>
+                                {% if base %}<table role="presentation" cellspacing="0" cellpadding="0" align="center" style="margin:24px auto 0;">
+                                <tr><td bgcolor="#245b80" align="center" style="padding:12px 18px;border-radius:8px;">
+                                <a href="{{ base | e }}" style="display:inline-block;color:#ffffff !important;-webkit-text-fill-color:#ffffff !important;text-decoration:none;font-weight:bold;font-size:14px;"><font color="#ffffff">{{ "Wartungsdashboard öffnen" }}</font></a>
+                                </td></tr></table>{% endif %}
+                                </td>
+                                </tr>
+                                </table>
+                                </div>
+                          - repeat:
+                              for_each: "{{ smtp_recipients }}"
+                              sequence:
+                                - service: smtp.send_message
+                                  continue_on_error: true
+                                  target:
+                                    entity_id: "{{ repeat.item }}"
+                                  data:
+                                    title: >-
+                                      Riff — {{ "Fällige Wartungsaufgaben" }}
+                                    message: "{{ digest_text }}"
+                                    html: "{{ digest_html }}"
+                  - sequence:
+                      - alias: "Send new unreachable-device emails"
+                        if:
+                          - >-
+                            {{ notify_unavailable and notify_unreachable_email
+                               and smtp_recipients | length > 0 and trigger is defined
+                               and trigger.platform | default('') == 'time_pattern' }}
+                        then:
+                          - variables:
+                              new_outages: >-
+                                {#- Use half-open UTC five-minute ranges. The previous
+                                    run's snapshot of last_triggered is rounded to
+                                    the same tick boundary as trigger.now. A change
+                                    exactly on the current boundary is eligible at
+                                    the NEXT tick, never both. Missed ticks extend the
+                                    range from the previous started run. No helper
+                                    stores a durable per-device history: after HA
+                                    restarts and synthesizes unavailable states an
+                                    existing outage may be reported again. -#}
+                                {%- set previous = as_timestamp(this.attributes.last_triggered | default(none), 0)
+                                    if this is defined and this is not none else 0 -%}
+                                {%- set lower = (previous // 300) * 300 -%}
+                                {%- set upper = (as_timestamp(trigger.now) // 300) * 300 -%}
+                                {%- set ns = namespace(items=[]) -%}
+                                {%- for alert in alerts | selectattr('type', 'eq', 'unreachable') | unique(attribute='device_id') -%}
+                                  {%- set dents = device_entities(alert.device_id) -%}
+                                  {%- if dents | count > 0 and (dents | select('is_state', 'unavailable') | list | count) == dents | count -%}
+                                    {%- set latest = namespace(at=0) -%}
+                                    {%- for eid in dents -%}
+                                      {%- set entity = states[eid] -%}
+                                      {%- if entity is not none and entity is defined -%}
+                                        {%- set latest.at = [latest.at, as_timestamp(entity.last_changed, 0)] | max -%}
+                                      {%- endif -%}
+                                    {%- endfor -%}
+                                    {%- if latest.at > 0 and lower <= latest.at < upper -%}
+                                      {%- set ns.items = ns.items + [alert] -%}
+                                    {%- endif -%}
+                                  {%- endif -%}
+                                {%- endfor -%}
+                                {{ ns.items }}
+                          - if:
+                              - "{{ new_outages | length > 0 }}"
+                            then:
+                              - variables:
+                                  outage_text: |-
+                                    {{ "Riffaquariumüberwachung" }} — {{ "Kommunikationsstörung mit Geräten" }}
+                                    {{ "Betroffene Geräte" }}: {{ new_outages | length }}
+                                    {{ "Erkannt am" }}: {{ trigger.now.strftime("%Y-%m-%d %H:%M") }}
+
+                                    {% for alert in new_outages -%}
+                                    • {{ alert.device }} — {{ "Verbindung unterbrochen" }}
+                                    {% endfor %}
+                                    {{ "Handlung erforderlich" }}
+                                    {{ "Überprüfen Sie die betroffenen Geräte, ihre Stromversorgung und ihre Netzwerkverbindung." }}
+                                  outage_html: >-
+                                    <div style="margin:0;padding:16px 10px;background-color:#f4f5f7;font-family:Arial,sans-serif;color:#1f2937;">
+                                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:610px;margin:0 auto;border:1px solid #e5babb;border-radius:12px;background-color:#ffffff;border-collapse:separate;">
+                                    <tr><td bgcolor="#991b1b" style="padding:22px 24px;background-color:#991b1b;border-radius:11px 11px 0 0;color:#ffffff;">
+                                    <div style="font-size:12px;line-height:18px;font-weight:bold;text-transform:uppercase;letter-spacing:1.5px;color:#ffe4e6;">{{ "Riffaquariumüberwachung" }}</div>
+                                    <div style="margin-top:6px;font-size:24px;line-height:30px;font-weight:bold;color:#ffffff;">{{ "Kommunikationsstörung mit Geräten" }}</div>
+                                    </td></tr>
+                                    <tr><td style="padding:20px 24px 24px;">
+                                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;">
+                                    <tr><td width="46%" valign="top" style="padding-right:8px;">
+                                    <div style="font-size:13px;line-height:18px;color:#475569;">{{ "Betroffene Geräte" }}</div>
+                                    <div style="margin-top:4px;font-size:28px;line-height:32px;font-weight:bold;color:#b91c1c;">{{ new_outages | length }}</div>
+                                    </td><td valign="top">
+                                    <div style="font-size:13px;line-height:18px;color:#475569;">{{ "Erkannt am" }}</div>
+                                    <div style="margin-top:6px;font-size:16px;line-height:23px;font-weight:bold;color:#1f2937;">{{ trigger.now.strftime("%Y-%m-%d %H:%M") }}</div>
+                                    </td></tr></table>
+                                    {% for alert in new_outages %}
+                                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#fff1f2" style="margin-top:14px;table-layout:fixed;background-color:#fff1f2;border-radius:6px;">
+                                    <tr><td style="padding:14px 16px;border-left:4px solid #dc2626;overflow-wrap:anywhere;word-break:break-word;">
+                                    <div style="font-size:16px;line-height:22px;font-weight:bold;color:#1f2937;">{{ alert.device | e }}</div>
+                                    <div style="margin-top:4px;font-size:14px;line-height:20px;font-weight:bold;color:#b91c1c;">{{ "Verbindung unterbrochen" }}</div>
+                                    </td></tr></table>
+                                    {% endfor %}
+                                    <div style="margin-top:22px;font-size:16px;line-height:22px;font-weight:bold;color:#991b1b;">{{ "Handlung erforderlich" }}</div>
+                                    <div style="margin-top:5px;font-size:15px;line-height:22px;color:#374151;">{{ "Überprüfen Sie die betroffenen Geräte, ihre Stromversorgung und ihre Netzwerkverbindung." }}</div>
+                                    </td></tr></table></div>
+                              - repeat:
+                                  for_each: "{{ smtp_recipients }}"
+                                  sequence:
+                                    - service: smtp.send_message
+                                      continue_on_error: true
+                                      target:
+                                        entity_id: "{{ repeat.item }}"
+                                      data:
+                                        title: >-
+                                          Riff — {{ "Kommunikationsstörung mit Geräten" }}
+                                        message: "{{ outage_text }}"
+                                        html: "{{ outage_html }}"
