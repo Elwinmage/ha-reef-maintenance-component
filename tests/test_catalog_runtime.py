@@ -753,11 +753,13 @@ async def test_register_commands_once(
     hass: HomeAssistant, catalog: tuple[CatalogUpdater, FakeClient]
 ) -> None:
     """Registering the commands again does nothing."""
+    updater, _ = catalog
+    prefix = updater.spec.command_prefix
     registry = cr._registry(hass)
-    assert registry[f"websocket_{DOMAIN}"] is True
-    assert registry[f"websocket_maintenance_{DOMAIN}"] is True
-    cr._register_websocket(hass, DOMAIN)
-    cr._register_maintenance_command(hass, DOMAIN)
+    assert registry[f"websocket_{prefix}"] is True
+    assert registry[f"websocket_maintenance_{prefix}"] is True
+    cr._register_websocket(hass, DOMAIN, prefix)
+    cr._register_maintenance_command(hass, DOMAIN, prefix)
 
 
 # -- entities -----------------------------------------------------------------
